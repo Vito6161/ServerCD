@@ -5,6 +5,7 @@ using System.Net;
 
 public class PlayerManager : MonoBehaviour
 {
+    [Header("Configurações")]
     [SerializeField] private int maxJogadores = 2;
 
     private List<PlayerData> jogadores = new List<PlayerData>();
@@ -14,14 +15,14 @@ public class PlayerManager : MonoBehaviour
         get { return jogadores.Count; }
     }
 
-    public bool ServidorCheio
-    {
-        get { return jogadores.Count >= maxJogadores; }
-    }
-
     public int MaxJogadores
     {
         get { return maxJogadores; }
+    }
+
+    public bool ServidorCheio
+    {
+        get { return jogadores.Count >= maxJogadores; }
     }
 
     public PlayerData BuscarJogador(IPEndPoint endereco)
@@ -39,12 +40,13 @@ public class PlayerManager : MonoBehaviour
 
     public PlayerData AdicionarJogador(IPEndPoint endereco)
     {
-        // Não registra o mesmo jogador duas vezes.
+        // Verifica se o jogador já está registrado.
         PlayerData existente = BuscarJogador(endereco);
 
         if (existente != null)
             return existente;
 
+        // Verifica se o servidor está cheio.
         if (ServidorCheio)
             return null;
 

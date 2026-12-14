@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Globalization;
 
 public class UDPServer : MonoBehaviour
 {
@@ -148,20 +149,18 @@ public class UDPServer : MonoBehaviour
         }
     }
 
+   
     private void ProcessarMensagem(DatagramaRecebido pacote)
     {
         string mensagem = Encoding.UTF8.GetString(pacote.dados).Trim();
 
-        Debug.Log(
-            "Pacote recebido de " + pacote.remetente +
-            ": " + mensagem
-        );
+        string[] partes = mensagem.Split('|');
 
-        if (mensagem == "CONNECT_REQUEST")
+        if (partes[0] == "CONNECT_REQUEST")
         {
             ReceberPedidoConexao(pacote.remetente);
         }
-        else if (mensagem == "PLAYER_READY")
+        else if (partes[0] == "PLAYER_READY")
         {
             PlayerData jogador = playerManager.BuscarJogador(
                 pacote.remetente
@@ -172,7 +171,78 @@ public class UDPServer : MonoBehaviour
                 matchManager.JogadorPronto(jogador.playerID);
             }
         }
+        else if (partes[0] == "PLAYER_POSITION")
+        {
+            ProcessarPosicao(pacote.remetente, partes);
+        }
     }
+
+    private void ProcessarPosicao(IPEndPoint remetente, string[] partes)
+    {
+        // Só aceita posições durante a corrida.
+        if (matchManager.EstadoAtual != MatchState.RACING)
+            return;
+
+        // Identifica o jogador pelo endereço de origem.
+        PlayerData jogador = playerManager.BuscarJogador(remetente);
+
+        if (jogador == null)
+            return;
+
+        // Formato esperado:
+        // PLAYER_POSITION|sequencia|x|y|rotacao
+
+        if (partes.Length != 5)
+            return;
+
+        if (!int.TryParse(partes[1], out int sequencia))
+            return;
+
+        if (!float.TryParse(partes[2], NumberStyles.Float,
+            CultureInfo.InvariantCulture, out float x))
+            return;
+
+        if (!float.TryParse(partes[3], NumberStyles.Float,
+            CultureInfo.InvariantCulture, out float y))
+            return;
+
+        if (!float.TryParse(partes[4], NumberStyles.Float,
+            CultureInfo.InvariantCulture, out float rotacao))
+            return;
+
+        if (float.IsNaN(x) || float.IsInfinity(x) ||
+            float.IsNaN(y) || float.IsInfinity(y) ||
+            float.IsNaN(rotacao) || float.IsInfinity(rotacao))
+            return;
+
+        // O servidor adiciona o ID verdadeiro do remetente.
+        string resposta =
+            "PLAYER_POSITION|" +
+            jogador.playerID + "|" +
+            sequencia + "|" +
+            x.ToString(CultureInfo.InvariantCulture) + "|" +
+            y.ToString(CultureInfo.InvariantCulture) + "|" +
+            rotacao.ToString(CultureInfo.InvariantCulture);
+
+        EnviarParaAdversario(jogador.playerID, resposta);
+    }
+
+    public void EnviarParaAdversario(int playerID, string mensagem)
+    {
+        for (int id = 1; id <= playerManager.MaxJogadores; id++)
+        {
+            if (id == playerID)
+                continue;
+
+            PlayerData jogador = playerManager.BuscarPorID(id);
+
+            if (jogador != null)
+            {
+                EnviarResposta(mensagem, jogador.endereco);
+            }
+        }
+    }
+
 
     private void ReceberPedidoConexao(IPEndPoint jogador)
     {
