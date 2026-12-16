@@ -429,6 +429,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9b340685a161fd04f833ae06f1db25ba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MatchManager
+  maxDistance: 85
   tempoContagem: 5
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

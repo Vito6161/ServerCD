@@ -16,6 +16,14 @@ public enum MatchState
 
 public class MatchManager : MonoBehaviour
 {
+    [Header("Eliminação")]
+    [SerializeField] private float maxDistance = 30f;
+
+    private Vector2[] posicoesJogadores = new Vector2[2];
+    private bool[] recebeuPosicao = new bool[2];
+
+    private int jogadorEliminado = 0;
+
     [Header("Configurações")]
     [SerializeField] private float tempoContagem = 3f;
 
@@ -38,6 +46,59 @@ public class MatchManager : MonoBehaviour
         playerManager = GetComponent<PlayerManager>();
         udpServer = GetComponent<UDPServer>();
     }
+
+
+    public void AtualizarPosicaoJogador(int playerID, Vector2 posicao)
+    {
+        if (estadoAtual != MatchState.RACING)
+            return;
+
+        if (playerID < 1 || playerID > 2)
+            return;
+
+        posicoesJogadores[playerID - 1] = posicao;
+        recebeuPosicao[playerID - 1] = true;
+
+        VerificarDistancia();
+    }
+
+    private void VerificarDistancia()
+    {
+        if (estadoAtual != MatchState.RACING)
+            return;
+
+        if (!recebeuPosicao[0] || !recebeuPosicao[1])
+            return;
+
+        float distancia = Vector2.Distance(
+            posicoesJogadores[0],
+            posicoesJogadores[1]
+        );
+
+        if (distancia <= maxDistance)
+            return;
+
+        int jogadorMaisAEsquerda =
+            posicoesJogadores[0].x < posicoesJogadores[1].x ? 1 : 2;
+
+        EliminarJogador(jogadorMaisAEsquerda);
+    }
+
+    private void EliminarJogador(int playerID)
+    {
+        if (estadoAtual != MatchState.RACING)
+            return;
+
+        jogadorEliminado = playerID;
+        estadoAtual = MatchState.FINISHED;
+
+        Debug.Log("Jogador " + playerID + " foi eliminado!");
+
+        udpServer.EnviarParaTodos(
+            "PLAYER_ELIMINATED|" + jogadorEliminado
+        );
+    }
+
 
     public void IniciarPreparacao()
     {

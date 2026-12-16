@@ -196,6 +196,7 @@ public class UDPServer : MonoBehaviour
         }
     }
 
+    
     private void ProcessarPosicao(IPEndPoint remetente, string[] partes)
     {
         // Só aceita posições durante a corrida.
@@ -234,6 +235,12 @@ public class UDPServer : MonoBehaviour
             float.IsNaN(rotacao) || float.IsInfinity(rotacao))
             return;
 
+        // Atualiza a posição do jogador no MatchManager.
+        matchManager.AtualizarPosicaoJogador(
+            jogador.playerID,
+            new Vector2(x, y)
+        );
+
         // O servidor adiciona o ID verdadeiro do remetente.
         string resposta =
             "PLAYER_POSITION|" +
@@ -245,6 +252,7 @@ public class UDPServer : MonoBehaviour
 
         EnviarParaAdversario(jogador.playerID, resposta);
     }
+
 
     public void EnviarParaAdversario(int playerID, string mensagem)
     {
