@@ -22,6 +22,8 @@ public class MatchManager : MonoBehaviour
     private PlayerManager playerManager;
     private UDPServer udpServer;
 
+    private int IDVencedor = 0;
+
     private MatchState estadoAtual = MatchState.WAITING_PLAYERS;
 
     private HashSet<int> jogadoresProntos = new HashSet<int>();
@@ -104,4 +106,34 @@ public class MatchManager : MonoBehaviour
 
         Debug.Log("CORRIDA INICIADA!");
     }
+
+    
+    public void JogadorChegou(int playerID)
+    {
+        if (playerManager.BuscarPorID(playerID) == null)
+            return;
+
+        // A corrida já terminou: reenvia o resultado.
+        if (estadoAtual == MatchState.FINISHED)
+        {
+            udpServer.EnviarParaTodos(
+                "RACE_FINISHED|" + IDVencedor
+            );
+
+            return;
+        }
+
+        if (estadoAtual != MatchState.RACING)
+            return;
+
+        IDVencedor = playerID;
+        estadoAtual = MatchState.FINISHED;
+
+        Debug.Log("Jogador vencedor: " + IDVencedor);
+
+        udpServer.EnviarParaTodos(
+            "RACE_FINISHED|" + IDVencedor
+        );
+    }
+
 }

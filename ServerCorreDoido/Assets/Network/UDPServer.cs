@@ -35,6 +35,10 @@ public class UDPServer : MonoBehaviour
 
     private string statusServidor = "Servidor desligado";
 
+    // ID do poder -> ID do jogador que coletou.
+    private Dictionary<int, int> poderesColetados =
+        new Dictionary<int, int>();
+
     private class DatagramaRecebido
     {
         public byte[] dados;
@@ -70,6 +74,8 @@ public class UDPServer : MonoBehaviour
 
         try
         {
+            poderesColetados.Clear();
+
             // Abre a porta UDP em todas as interfaces de rede.
             servidor = new UdpClient(
                 new IPEndPoint(IPAddress.Any, porta)
@@ -174,6 +180,19 @@ public class UDPServer : MonoBehaviour
         else if (partes[0] == "PLAYER_POSITION")
         {
             ProcessarPosicao(pacote.remetente, partes);
+        }
+        else if (partes[0] == "POWER_PICKUP")
+        {
+            ProcessarColetaPoder(pacote.remetente, partes);
+        }
+        else if (partes[0] == "FINISH_REQUEST")
+        {
+            PlayerData jogador = playerManager.BuscarJogador(pacote.remetente);
+
+            if (jogador != null)
+            {
+                matchManager.JogadorChegou(jogador.playerID);
+            }
         }
     }
 
@@ -302,6 +321,80 @@ public class UDPServer : MonoBehaviour
             Debug.LogError("Erro ao enviar resposta: " + e.Message);
         }
     }
+
+
+    
+    private void ProcessarColetaPoder(
+        IPEndPoint remetente, string[] partes)
+    {
+        if (matchManager.EstadoAtual != MatchState.RACING)
+            return;
+
+        if (partes.Length != 2)
+            return;
+
+        if (!int.TryParse(partes[1], out int idPoder))
+            return;
+
+        if (idPoder <= 0)
+            return;
+
+        PlayerData jogador = playerManager.BuscarJogador(remetente);
+
+        if (jogador == null)
+            return;
+
+        // Verifica se o poder já foi coletado.
+        if (poderesColetados.TryGetValue(idPoder, out int dono))
+        {
+            if (dono == jogador.playerID)
+            {
+                // O mesmo jogador está reenviando a solicitação.
+                // Reenvia a confirmação para ele.
+                EnviarResposta(
+                    "POWER_PICKUP_ACCEPTED|" + idPoder,
+                    jogador.endereco
+                );
+
+                // Reenvia o aviso ao adversário também.
+                EnviarParaAdversario(
+                    jogador.playerID,
+                    "POWER_PICKUP|" + idPoder
+                );
+            }
+            else
+            {
+                // Outro jogador já coletou esse poder.
+                EnviarResposta(
+                    "POWER_PICKUP_REJECTED|" + idPoder,
+                    jogador.endereco
+                );
+            }
+
+            return;
+        }
+
+        // O primeiro jogador a solicitar fica com o poder.
+        poderesColetados.Add(idPoder, jogador.playerID);
+
+        Debug.Log(
+            "Jogador " + jogador.playerID +
+            " coletou o poder " + idPoder
+        );
+
+        // Confirma ao jogador que coletou.
+        EnviarResposta(
+            "POWER_PICKUP_ACCEPTED|" + idPoder,
+            jogador.endereco
+        );
+
+        // Avisa ao adversário para destruir o objeto.
+        EnviarParaAdversario(
+            jogador.playerID,
+            "POWER_PICKUP|" + idPoder
+        );
+    }
+
 
     private void AtualizarIPsLocais()
     {
