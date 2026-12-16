@@ -36,6 +36,8 @@ public class MatchManager : MonoBehaviour
 
     private HashSet<int> jogadoresProntos = new HashSet<int>();
 
+    private Coroutine contagemCoroutine;
+
     public MatchState EstadoAtual
     {
         get { return estadoAtual; }
@@ -138,7 +140,7 @@ public class MatchManager : MonoBehaviour
 
         if (jogadoresProntos.Count >= playerManager.MaxJogadores)
         {
-            StartCoroutine(ContagemRegressiva());
+            contagemCoroutine = StartCoroutine(ContagemRegressiva());
         }
     }
 
@@ -166,6 +168,8 @@ public class MatchManager : MonoBehaviour
         udpServer.EnviarParaTodos("GAME_START");
 
         Debug.Log("CORRIDA INICIADA!");
+
+        contagemCoroutine = null;
     }
 
     
@@ -199,6 +203,12 @@ public class MatchManager : MonoBehaviour
 
     public void ReiniciarPartida()
     {
+        if (contagemCoroutine != null)
+        {
+            StopCoroutine(contagemCoroutine);
+            contagemCoroutine = null;
+        }
+
         estadoAtual = MatchState.WAITING_PLAYERS;
 
         jogadoresProntos.Clear();
