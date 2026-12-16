@@ -194,6 +194,30 @@ public class UDPServer : MonoBehaviour
                 matchManager.JogadorChegou(jogador.playerID);
             }
         }
+        else if (partes[0] == "LEAVE_MATCH")
+        {
+            ProcessarSaida(pacote.remetente);
+        }
+    }
+
+    private void ProcessarSaida(IPEndPoint remetente)
+    {
+        PlayerData jogador = playerManager.BuscarJogador(remetente);
+
+        if (jogador == null)
+            return;
+
+        Debug.Log("Jogador " + jogador.playerID + " saiu da partida.");
+
+        playerManager.RemoverJogador(jogador.playerID);
+
+        // Só reinicia quando os dois jogadores saírem.
+        if (playerManager.QuantidadeJogadores == 0)
+        {
+            poderesColetados.Clear();
+
+            matchManager.ReiniciarPartida();
+        }
     }
 
     
@@ -290,6 +314,13 @@ public class UDPServer : MonoBehaviour
             return;
         }
 
+        // Impede novas conexões enquanto a partida anterior não foi encerrada.
+        if (matchManager.EstadoAtual != MatchState.WAITING_PLAYERS)
+        {
+            EnviarResposta("MATCH_CLOSING", jogador);
+            return;
+        }
+
         if (playerManager.ServidorCheio)
         {
             EnviarResposta("SERVER_FULL", jogador);
@@ -315,7 +346,6 @@ public class UDPServer : MonoBehaviour
             matchManager.IniciarPreparacao();
         }
     }
-
     private void EnviarResposta(string mensagem, IPEndPoint destino)
     {
         try

@@ -197,4 +197,22 @@ public class MatchManager : MonoBehaviour
         );
     }
 
+    public void ReiniciarPartida()
+    {
+        estadoAtual = MatchState.WAITING_PLAYERS;
+
+        jogadoresProntos.Clear();
+
+        IDVencedor = 0;
+        jogadorEliminado = 0;
+
+        for (int i = 0; i < 2; i++)
+        {
+            posicoesJogadores[i] = Vector2.zero;
+            recebeuPosicao[i] = false;
+        }
+
+        Debug.Log("Partida reiniciada. Aguardando jogadores.");
+    }
+
 }

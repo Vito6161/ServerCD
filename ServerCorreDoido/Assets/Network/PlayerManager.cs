@@ -109,4 +109,14 @@ public class PlayerManager : MonoBehaviour
             Debug.Log("Jogador " + id + " removido.");
         }
     }
+
+    public void RemoverJogador(IPEndPoint endereco)
+    {
+        PlayerData jogador = BuscarJogador(endereco);
+
+        if (jogador == null)
+            return;
+
+        RemoverJogador(jogador.playerID);
+    }
 }
