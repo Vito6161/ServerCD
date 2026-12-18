@@ -28,6 +28,17 @@ public class UDPServer : MonoBehaviour
     private ConcurrentQueue<string> filaLogs =
         new ConcurrentQueue<string>();
 
+    // Comunicação com o programa de controle do servidor.
+    private UdpClient receptorControle;
+    private Thread threadControle;
+    private volatile bool controleAtivo;
+    // Envio de informações para a janela de controle.
+    private UdpClient emissorStatus;
+    private float intervaloStatus;
+
+    private ConcurrentQueue<string> filaComandosControle =
+        new ConcurrentQueue<string>();
+
     // Jogadores identificados pelo IP e pela porta de origem.
     private PlayerManager playerManager;
 
@@ -92,6 +103,9 @@ public class UDPServer : MonoBehaviour
 
             statusServidor = "Servidor ativo";
 
+            IniciarRecepcaoControle();
+            emissorStatus = new UdpClient();
+
             Debug.Log("Servidor UDP iniciado na porta " + porta);
         }
         catch (Exception e)
@@ -141,6 +155,80 @@ public class UDPServer : MonoBehaviour
         }
     }
 
+    private void IniciarRecepcaoControle()
+    {
+        try
+        {
+            receptorControle = new UdpClient(
+                new IPEndPoint(IPAddress.Loopback, 9052)
+            );
+
+            controleAtivo = true;
+
+            threadControle = new Thread(() =>
+            {
+                IPEndPoint remetente = new IPEndPoint(
+                    IPAddress.Loopback, 0
+                );
+
+                while (controleAtivo)
+                {
+                    try
+                    {
+                        byte[] dados = receptorControle.Receive(
+                            ref remetente
+                        );
+
+                        string mensagem = Encoding.UTF8.GetString(dados);
+
+                        filaComandosControle.Enqueue(mensagem);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        break;
+                    }
+                    catch (SocketException)
+                    {
+                        if (controleAtivo)
+                            filaLogs.Enqueue(
+                                "Erro na comunicação com o controle."
+                            );
+
+                        break;
+                    }
+                }
+            });
+
+            threadControle.IsBackground = true;
+            threadControle.Start();
+
+            Debug.Log("Canal de controle iniciado na porta 9052.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError(
+                "Erro ao iniciar canal de controle: " + e.Message
+            );
+        }
+    }
+
+    private void PararRecepcaoControle()
+    {
+        controleAtivo = false;
+
+        if (receptorControle != null)
+        {
+            receptorControle.Close();
+            receptorControle = null;
+        }
+
+        if (threadControle != null && threadControle.IsAlive)
+        {
+            threadControle.Join(500);
+            threadControle = null;
+        }
+    }
+
     private void Update()
     {
         // Processa os pacotes na thread principal do Unity.
@@ -152,6 +240,26 @@ public class UDPServer : MonoBehaviour
         while (filaLogs.TryDequeue(out string mensagem))
         {
             Debug.LogError(mensagem);
+        }
+
+        while (filaComandosControle.TryDequeue(out string comando))
+        {
+            if (comando == "STOP")
+            {
+                Debug.Log("Comando de desligamento recebido.");
+
+                PararServidor();
+
+                Application.Quit();
+            }
+        }
+
+        intervaloStatus += Time.deltaTime;
+
+        if (intervaloStatus >= 0.5f)
+        {
+            intervaloStatus = 0f;
+            EnviarStatusControle();
         }
 
     }
@@ -460,6 +568,37 @@ public class UDPServer : MonoBehaviour
         }
     }
 
+    private void EnviarStatusControle()
+    {
+        if (emissorStatus == null)
+            return;
+
+        string ip = ipsLocais.Count > 0
+            ? ipsLocais[0]
+            : "IP indisponível";
+
+        string mensagem =
+            "Ativo|" + ip + "|" + playerManager.QuantidadeJogadores;
+
+        byte[] dados = Encoding.UTF8.GetBytes(mensagem);
+
+        try
+        {
+            emissorStatus.Send(
+                dados,
+                dados.Length,
+                IPAddress.Loopback.ToString(),
+                9051
+            );
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning(
+                "Erro ao enviar status para o controle: " + e.Message
+            );
+        }
+    }
+
     public void EnviarParaTodos(string mensagem)
     {
         for (int id = 1; id <= playerManager.MaxJogadores; id++)
@@ -514,6 +653,13 @@ public class UDPServer : MonoBehaviour
             return;
 
         servidorAtivo = false;
+        PararRecepcaoControle();
+
+        if (emissorStatus != null)
+        {
+            emissorStatus.Close();
+            emissorStatus = null;
+        }
 
         if (servidor != null)
         {
